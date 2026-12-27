@@ -1152,4 +1152,7 @@
     <string name="webtoon_prefetch_1">1 screen</string>
     <string name="webtoon_prefetch_2">2 screens</string>
     <string name="webtoon_prefetch_3">3 screens</string>
+    <string name="ai_npu_compiling">Compiling the model for this device — please wait…</string>
+    <string name="ai_npu_compile_done">NPU model compiled — saved for later use</string>
+    <string name="ai_npu_compile_failed">Compiling the model failed — GPU enhancement will be used instead</string>
 </resources>

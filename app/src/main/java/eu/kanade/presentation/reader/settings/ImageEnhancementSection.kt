@@ -1,6 +1,7 @@
 package eu.kanade.presentation.reader.settings
 
 import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +39,9 @@ import eu.kanade.tachiyomi.util.waifu2x.PluginUpscaleModel
 import eu.kanade.tachiyomi.util.waifu2x.UpscaleModelRegistry
 import eu.kanade.tachiyomi.util.waifu2x.UpscaleModelSpec
 import eu.kanade.tachiyomi.util.waifu2x.Waifu2x
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.SettingsChipRow
@@ -113,7 +118,9 @@ private fun setEnhancementModel(preferences: ReaderPreferences, model: UpscaleMo
     preferences.aiModelId.set(model.id)
     when (model.backend) {
         UpscaleModelSpec.Backend.NCNN_VULKAN -> preferences.enhancementLastGpuModelId.set(model.id)
-        UpscaleModelSpec.Backend.QNN_HTP -> preferences.enhancementLastNpuModelId.set(model.id)
+        UpscaleModelSpec.Backend.QNN_HTP,
+        UpscaleModelSpec.Backend.LITERT_NPU,
+        -> preferences.enhancementLastNpuModelId.set(model.id)
     }
     setEnhancementMode(preferences, 5)
 }
@@ -134,7 +141,7 @@ private fun EnhancementRootList(
     val activeModel = UpscaleModelRegistry.findById(modelId)
 
     val context = LocalContext.current
-    val npuAvailable = Waifu2x.isCdspAvailable && Waifu2x.isQnnRuntimeAvailable
+    val npuAvailable = Waifu2x.isNpuAvailable()
 
     // 每个方式各自的「最后一次选择」：非当前方式的行也显示它们，而不是占位符
     // （见 [EnhancementMethodRow] 的说明）。
@@ -217,7 +224,10 @@ private fun EnhancementRootList(
 
     // NPU：门控与详情页共用同一条件（CDSP 优先）。没有可用模型时不改设置，只进详情页看提示。
     if (npuAvailable) {
-        val npuActive = mode == 5 && activeModel.backend == UpscaleModelSpec.Backend.QNN_HTP
+        val npuActive = mode == 5 &&
+            (activeModel.backend == UpscaleModelSpec.Backend.QNN_HTP ||
+                activeModel.backend == UpscaleModelSpec.Backend.LITERT_NPU) &&
+            npuCompatible.any { it.id == activeModel.id }
         // 点击目标：这个后端上次选的 → 当前生效的那个（属于 NPU 且在本机可用列表里）→ 第一个可用。
         // 与显示分开：显示要诚实，切换却必须有一个能落地的目标。
         val npuTarget = npuRemembered
@@ -268,7 +278,19 @@ private fun compatibleNpuModels(context: Context): List<PluginUpscaleModel> {
         UpscaleModelRegistry.ensureScanned(context)
         UpscaleModelRegistry.npuModels()
     }
-    return models.filter { Waifu2x.detectedQnnArchitecture in it.qnnArches }
+    return models.filter(::npuModelCompatible)
+}
+
+/**
+ * 某个 NPU 模型在这台机器上是否可用（一级列表与详情页共用）：
+ * LiteRT 只看平台 + 运行时是否支持；QNN 额外要求本机 HTP 代次在包内 context 列表里。
+ */
+private fun npuModelCompatible(model: PluginUpscaleModel): Boolean {
+    if (!Waifu2x.isModelSupported(model)) return false
+    return when (model.backend) {
+        UpscaleModelSpec.Backend.LITERT_NPU -> true
+        else -> Waifu2x.detectedQnnArchitecture in model.qnnArches
+    }
 }
 
 /** 详情页顶部统一的「返回」行；系统返回键由 [ImageEnhancementSection] 的 BackHandler 接管。 */
@@ -402,6 +424,29 @@ private fun NpuDetail(
     val context = LocalContext.current
     var npuModels by remember { mutableStateOf(UpscaleModelRegistry.npuModels()) }
 
+    // 选中 MTK（LiteRT）模型即刻在设备端预热编译（首次几秒到几十秒），编完提示结果。
+    val scope = rememberCoroutineScope()
+    var compilingModelId by remember { mutableStateOf<String?>(null) }
+    val compilingText = stringResource(MR.strings.ai_npu_compiling)
+    val compileDoneText = stringResource(MR.strings.ai_npu_compile_done)
+    val compileFailedText = stringResource(MR.strings.ai_npu_compile_failed)
+
+    fun selectNpuModel(model: PluginUpscaleModel) {
+        setEnhancementModel(preferences, model)
+        if (model.backend != UpscaleModelSpec.Backend.LITERT_NPU) return
+        if (compilingModelId != null) return
+        compilingModelId = model.id
+        scope.launch {
+            val ready = withContext(Dispatchers.IO) { Waifu2x.warmUp(context, model) }
+            compilingModelId = null
+            Toast.makeText(
+                context,
+                if (ready) compileDoneText else compileFailedText,
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     // Refresh on first composition AND every time the screen comes back to the foreground, so
     // installing (or uninstalling) a model package and returning updates the list immediately —
     // no app restart, no preference churn.
@@ -423,7 +468,21 @@ private fun NpuDetail(
 
     EnhancementParamLabel(MR.strings.enhancement_detail_model)
 
-    val compatible = npuModels.filter { Waifu2x.detectedQnnArchitecture in it.qnnArches }
+    if (compilingModelId != null) {
+        Text(
+            text = compilingText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                start = SettingsItemsPaddings.Horizontal,
+                end = SettingsItemsPaddings.Horizontal,
+                top = 4.dp,
+                bottom = 4.dp,
+            ),
+        )
+    }
+
+    val compatible = npuModels.filter(::npuModelCompatible)
     if (compatible.isEmpty()) {
         // 没装模型包（或没覆盖本机代次）：一行可点击的下划线提示，跳到模型包发布页。
         Text(
@@ -446,7 +505,7 @@ private fun NpuDetail(
                 series = series,
                 members = members,
                 activeModel = activeModel,
-                onSelect = { model -> setEnhancementModel(preferences, model) },
+                onSelect = { model -> selectNpuModel(model) },
             )
         }
     }

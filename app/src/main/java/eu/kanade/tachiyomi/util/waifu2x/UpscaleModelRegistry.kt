@@ -52,6 +52,10 @@ object UpscaleModelRegistry {
     /** NPU models from installed plugin APKs — empty until [ensureScanned]/[refresh]. */
     fun npuModels(): List<PluginUpscaleModel> = pluginModels
 
+    /** LiteRT (MTK NPU) models from installed plugin APKs. */
+    fun litertModels(): List<PluginUpscaleModel> =
+        pluginModels.filter { it.backend == UpscaleModelSpec.Backend.LITERT_NPU }
+
     /**
      * Resolves a persisted id against built-in **and** plugin models, falling back to
      * [AiUpscaleModel.Default]. The fallback covers: unknown id, a model dropped from the

@@ -1021,4 +1021,7 @@
     <string name="webtoon_prefetch_1">1 屏</string>
     <string name="webtoon_prefetch_2">2 屏</string>
     <string name="webtoon_prefetch_3">3 屏</string>
+    <string name="ai_npu_compiling">正在为你的芯片编译模型，请稍候…</string>
+    <string name="ai_npu_compile_done">NPU模型编译完成，已保存可使用</string>
+    <string name="ai_npu_compile_failed">模型编译失败，将回落到 GPU 增强</string>
 </resources>

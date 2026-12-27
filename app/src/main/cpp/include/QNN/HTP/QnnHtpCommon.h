@@ -95,4 +95,12 @@
 #define QNN_HTP_V81_NATIVE_LIB_SECURITY_VERSION_MINOR 0
 #define QNN_HTP_V81_NATIVE_LIB_SECURITY_VERSION_PATCH 0
 
+/* V85 Security Issues:
+ * List of security issues fixed for V85 and the fixed version
+ * */
+// HTP Native library version values for V85
+#define QNN_HTP_V85_NATIVE_LIB_SECURITY_VERSION_MAJOR 1
+#define QNN_HTP_V85_NATIVE_LIB_SECURITY_VERSION_MINOR 0
+#define QNN_HTP_V85_NATIVE_LIB_SECURITY_VERSION_PATCH 0
+
 #endif  // QNN_HTP_COMMON_H

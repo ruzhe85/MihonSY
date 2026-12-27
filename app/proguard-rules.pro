@@ -4,6 +4,10 @@
 -keep,allowoptimization class tachiyomi.**
 -keep,allowoptimization class mihon.**
 
+# LiteRT JNI bridge and adb-triggered self-test entry point
+-keep class eu.kanade.tachiyomi.util.waifu2x.LiteRtNative { *; }
+-keep class eu.kanade.tachiyomi.util.waifu2x.LiteRtSelfTestActivity { *; }
+
 # Keep common dependencies used in extensions
 -keep,allowoptimization class androidx.preference.** { public protected *; }
 -keep,allowoptimization class kotlin.** { public protected *; }

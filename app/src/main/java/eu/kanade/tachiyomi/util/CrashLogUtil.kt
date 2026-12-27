@@ -4,12 +4,14 @@ import android.content.Context
 import android.os.Build
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.diagnostic.DiagnosticLogBuffer
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
+import eu.kanade.tachiyomi.util.waifu2x.Waifu2x
 import exh.syDebugVersion
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.lang.withUIContext
@@ -33,6 +35,11 @@ class CrashLogUtil(
             exception?.let { file.appendText("$it\n\n") }
 
             Runtime.getRuntime().exec("logcat *:E -d -v year -v zone -f ${file.absolutePath}").waitFor()
+
+            // Append the cross-session diagnostic ring buffer merged with native log rings
+            // (LiteRtBackend / Waifu2xEngine / ProcessExit etc.; logcat -f uses O_APPEND).
+            val diagLogs = DiagnosticLogBuffer.getLogsMerged(Waifu2x.nativeLogs())
+            file.appendText("\n\n=== Diagnostic log buffer (merged with native logs) ===\n$diagLogs\n")
 
             val uri = file.getUriCompat(context)
             context.startActivity(uri.toShareIntent(context, "text/plain"))

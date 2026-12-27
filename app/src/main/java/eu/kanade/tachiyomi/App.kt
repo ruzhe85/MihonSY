@@ -57,6 +57,8 @@ import eu.kanade.tachiyomi.di.PreferenceModule
 import eu.kanade.tachiyomi.di.SYPreferenceModule
 import eu.kanade.tachiyomi.di.importModule
 import eu.kanade.tachiyomi.di.initExpensiveComponents
+import eu.kanade.tachiyomi.diagnostic.DiagnosticLogBuffer
+import eu.kanade.tachiyomi.diagnostic.ProcessExitDiagnostics
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
@@ -155,6 +157,14 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         setupExhLogging() // EXH logging
         LogcatLogger.install()
         LogcatLogger.loggers += XLogLogcatLogger() // SY Redirect Logcat to XLog
+        DiagnosticLogBuffer.install(this) // 落盘诊断缓冲（崩溃重启后仍可导出，供 NPU 等诊断使用）
+
+        // 记录上一次进程退出原因（native 崩溃 / 低内存被杀 / ANR / 用户划掉）。
+        // 独立线程避免 binder 调用阻塞主线程；必须在 DiagnosticLogBuffer.install 之后。
+        Thread(
+            { ProcessExitDiagnostics.logRecentExitReasons(applicationContext) },
+            "process-exit-diag",
+        ).apply { isDaemon = true }.start()
 
         setupNotificationChannels()
 

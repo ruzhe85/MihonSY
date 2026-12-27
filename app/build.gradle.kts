@@ -146,6 +146,7 @@ android {
             //   Failed to load skel, error: 4000 / Transport layer setup failed: 14001
             // 打开此项与 Komiho 侧保持一致（其参考实现 app.mihon 1.3.9 也是 true）。
             // 代价是机器上要展开这些库；APK 下载体积影响很小（.so 压缩率高）。
+            // 随包 QNN 运行库为 qnn-runtime 2.52.0（v69..v85 六对 Skel/Stub；V85 对应 8 Elite Gen 6 / Extreme Gen 6）。
             useLegacyPackaging = true
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
@@ -323,6 +324,10 @@ dependencies {
 
     // Logging
     implementation(libs.logcat)
+
+    // MediaTek NPU (LiteRT + NeuroPilot runtime plugin, loaded lazily on MTK devices only)
+    implementation(libs.litert)
+    implementation(libs.litert.mediatek)
 
     // Shizuku
     implementation(libs.bundles.shizuku)

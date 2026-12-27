@@ -26,13 +26,25 @@
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
-
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission
         android:name="android.permission.READ_APP_SPECIFIC_LOCALES"
         tools:ignore="ProtectedPermissions" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!-- NPU 模型包均为无组件纯 asset APK，无法用 intent 匹配发现，显式列出包名保证 Android 11+ 可见性
+         （v85 对应骁龙 8 Elite Gen 6 / Extreme Gen 6 的 HTP V85 模型包，mediatek 为 MTK LiteRT 模型包）。 -->
+    <queries>
+        <package android:name="com.android.settings" />
+        <package android:name="cn.ruzhe.komiho.model.v69" />
+        <package android:name="cn.ruzhe.komiho.model.v73" />
+        <package android:name="cn.ruzhe.komiho.model.v75" />
+        <package android:name="cn.ruzhe.komiho.model.v79" />
+        <package android:name="cn.ruzhe.komiho.model.v81" />
+        <package android:name="cn.ruzhe.komiho.model.v85" />
+        <package android:name="cn.ruzhe.komiho.model.mediatek" />
+    </queries>
 
     <application
         android:name=".App"
@@ -135,6 +147,14 @@
             android:name=".crash.CrashActivity"
             android:exported="false"
             android:process=":error_handler" />
+
+        <!-- MTK 后端的 CPU 验证自检：不在任何 UI 里出现，仅 adb 触发：
+             adb shell am start -n eu.kanade.mihonsy/eu.kanade.tachiyomi.util.waifu2x.LiteRtSelfTestActivity -->
+        <activity
+            android:name="eu.kanade.tachiyomi.util.waifu2x.LiteRtSelfTestActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
             android:name=".ui.deeplink.DeepLinkActivity"

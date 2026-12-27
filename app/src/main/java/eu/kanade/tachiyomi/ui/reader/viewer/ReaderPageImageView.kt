@@ -363,6 +363,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
             2, 3 -> "CPU OK"
             else -> when (Waifu2x.engineFor(pageIndex)) {
                 Waifu2x.EngineKind.QNN_HTP -> "NPU OK"
+                Waifu2x.EngineKind.LITERT_NPU -> "NPU OK"
                 Waifu2x.EngineKind.NCNN_VULKAN -> "GPU OK"
                 // NONE 不再表示「CPU 兜底」—— 那条路径已删除。它现在只表示「本页没有 AI 结果」，
                 // 此时 `success` 必为 false、角标走「跳过」文案，这里的值只是兜底。
