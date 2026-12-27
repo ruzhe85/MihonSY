@@ -35,6 +35,9 @@ internal class ArchivePageLoader(private val reader: ArchiveHandle) : PageLoader
     private val tmpDir = File(context.externalCacheDir, "reader_${reader.archiveHashCode}").also {
         it.deleteRecursively()
     }
+    private var folders: List<ArchiveFolder> = emptyList()
+    override val archiveFolders: List<ArchiveFolder>
+        get() = folders
 
     init {
         // SY --> 加密本：缺密码 / 密码错误时抛异常，交由阅读器弹密码输入框
@@ -50,21 +53,30 @@ internal class ArchivePageLoader(private val reader: ArchiveHandle) : PageLoader
         if (readerPreferences.archiveReaderMode.get() == ReaderPreferences.ArchiveReaderMode.CACHE_TO_DISK) {
             tmpDir.mkdirs()
             reader.useEntries { entries ->
-                entries
+                val images = entries
                     // Komiho: 嗅探只读条目开头几十 KB。索引实现（RemoteZipReader）的
                     // getInputStream 会先把整条压缩数据读进内存，拿它做嗅探等于把整本图读一遍。
                     .filter { it.isFile && ImageUtil.isImage(it.name) { sniffStream(it.name) } }
                     .sortedWith { f1, f2 -> f1.name.compareToCaseInsensitiveNaturalOrder(f2.name) }
-                    .forEach { entry ->
-                        File(tmpDir, entry.name.substringAfterLast("/"))
-                            .also { it.createNewFile() }
-                            .outputStream()
-                            .use { output ->
-                                reader.getInputStream(entry.name)?.use { input ->
-                                    input.copyTo(output)
-                                }
+                    .toList()
+                folders = buildFolders(images.map { it.name })
+                images.forEachIndexed { index, entry ->
+                    // Komiho: 用顺序索引命名，既保证 DirectoryPageLoader 的排序与归档路径顺序一致
+                    // （文件夹页索引才能对上），也避免不同子目录下同名文件互相覆盖。
+                    val ext = entry.name.substringAfterLast('.', "")
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { ".${it.lowercase()}" }
+                        .orEmpty()
+                    val fileName = index.toString().padStart(6, '0') + ext
+                    File(tmpDir, fileName)
+                        .also { it.createNewFile() }
+                        .outputStream()
+                        .use { output ->
+                            reader.getInputStream(entry.name)?.use { input ->
+                                input.copyTo(output)
                             }
-                    }
+                        }
+                }
             }
         }
     }
@@ -78,11 +90,14 @@ internal class ArchivePageLoader(private val reader: ArchiveHandle) : PageLoader
             DirectoryPageLoader(UniFile.fromFile(tmpDir)!!).getPages()
         } else reader.useEntries { entries ->
         // SY <--
-        entries
+        val images = entries
             // Komiho: 嗅探只读条目开头几十 KB。索引实现（RemoteZipReader）的
             // getInputStream 会先把整条压缩数据读进内存，拿它做嗅探等于把整本图读一遍。
             .filter { it.isFile && ImageUtil.isImage(it.name) { sniffStream(it.name) } }
             .sortedWith { f1, f2 -> f1.name.compareToCaseInsensitiveNaturalOrder(f2.name) }
+            .toList()
+        folders = buildFolders(images.map { it.name })
+        images
             .mapIndexed { i, entry ->
                 // SY -->
                 val imageBytesDeferred: Deferred<ByteArray>? =
@@ -119,6 +134,43 @@ internal class ArchivePageLoader(private val reader: ArchiveHandle) : PageLoader
 
     override suspend fun loadPage(page: ReaderPage) {
         check(!isRecycled)
+    }
+
+    /**
+     * Komiho: 从已排序的图片条目路径生成文件夹列表。
+     * 去掉所有文件共有的包装目录，避免 `作品/第01话` 这类压缩包显示冗长前缀；
+     * 页索引直接对应当前排序后的页面列表。
+     */
+    private fun buildFolders(entryNames: List<String>): List<ArchiveFolder> {
+        val dirs = entryNames
+            .map { it.substringBeforeLast('/', "") }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (dirs.isEmpty()) return emptyList()
+        val parts = dirs.map { it.split('/') }
+        val minParts = parts.minOfOrNull { it.size } ?: 0
+        var commonPrefix = minParts
+        for (i in 0 until minParts) {
+            val segment = parts[0][i]
+            if (parts.any { it[i] != segment }) {
+                commonPrefix = i
+                break
+            }
+        }
+        return dirs.mapIndexed { order, path ->
+            val displayName = parts[order]
+                .drop(commonPrefix)
+                .joinToString("/")
+                .ifEmpty { path }
+            val pageIndex = entryNames.indexOfFirst { it.substringBeforeLast('/', "") == path }
+            val pageCount = entryNames.count { it.substringBeforeLast('/', "") == path }
+            ArchiveFolder(
+                name = displayName,
+                path = path,
+                pageIndex = pageIndex,
+                pageCount = pageCount,
+            )
+        }.sortedBy { it.pageIndex }
     }
 
     /**

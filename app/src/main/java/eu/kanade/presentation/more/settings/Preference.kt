@@ -172,7 +172,7 @@ sealed class Preference {
         }
 
         data class CustomPreference(
-            override val title: String,
+            override val title: String = "",
             val content: @Composable () -> Unit,
         ) : PreferenceItem<Unit, Unit>() {
             override val enabled: Boolean = true

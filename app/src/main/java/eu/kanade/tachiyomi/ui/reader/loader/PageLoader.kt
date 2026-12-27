@@ -3,6 +3,14 @@ package eu.kanade.tachiyomi.ui.reader.loader
 import androidx.annotation.CallSuper
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 
+/** Komiho: 归档内包含图片的文件夹及其在页面列表中的起始位置。 */
+data class ArchiveFolder(
+    val name: String,
+    val path: String,
+    val pageIndex: Int,
+    val pageCount: Int,
+)
+
 /**
  * A loader used to load pages into the reader. Any open resources must be cleaned up when the
  * method [recycle] is called.
@@ -16,6 +24,10 @@ abstract class PageLoader {
         private set
 
     abstract var isLocal: Boolean
+
+    /** Komiho: 归档内图片文件夹列表（仅归档加载器有值）；页索引对应当前加载出的页面列表。 */
+    open val archiveFolders: List<ArchiveFolder>
+        get() = emptyList()
 
     /**
      * Returns the list of pages of a chapter.

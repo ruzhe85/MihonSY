@@ -92,6 +92,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
+import eu.kanade.tachiyomi.ui.reader.loader.ArchiveFolder
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -346,8 +347,10 @@ class ReaderActivity : BaseActivity() {
 
     private fun ReaderActivityBinding.setComposeOverlay(): Unit = composeOverlay.setComposeContent {
         val state by viewModel.state.collectAsState()
-        val showPageNumber by readerPreferences.showPageNumber.collectAsState()
-        // Komiho: 页码位置（左下 / 居中 / 右下），仅「显示页码」开启时才会用到。
+        val showStatusBar by readerPreferences.showReaderStatusBar.collectAsState()
+        // Komiho: 显示项及其顺序由设置页的 chip 选择顺序决定。
+        val statusItemsRaw by readerPreferences.statusItems.collectAsState()
+        val statusItems = remember(statusItemsRaw) { ReaderPreferences.parseStatusItems(statusItemsRaw) }
         val pageNumberPosition by readerPreferences.pageNumberPosition.collectAsState()
         val settingsScreenModel = remember {
             ReaderSettingsScreenModel(
@@ -358,17 +361,25 @@ class ReaderActivity : BaseActivity() {
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!state.menuVisible && showPageNumber) {
-                // Komiho: 页码位置可配（默认居中）。用 AbsoluteAlignment 表达「物理左右」，
+            if (!state.menuVisible && showStatusBar && statusItems.isNotEmpty()) {
+                // Komiho: 状态行位置可配（默认居中）。用 AbsoluteAlignment 表达「物理左右」，
                 // 不随排版方向（RTL 日漫）翻转 —— 设置项写的是「左下 / 右下」。
                 val indicatorAlignment: Alignment = when (pageNumberPosition) {
                     ReaderPreferences.PageNumberPosition.LEFT -> AbsoluteAlignment.BottomLeft
                     ReaderPreferences.PageNumberPosition.RIGHT -> AbsoluteAlignment.BottomRight
                     else -> Alignment.BottomCenter
                 }
+                val currentFolder = currentArchiveFolder(state)
+                val displayCurrentPage = if (currentFolder != null) {
+                    (state.currentPage - currentFolder.pageIndex).coerceIn(1, currentFolder.pageCount)
+                } else {
+                    state.currentPage
+                }
+                val displayTotalPages = currentFolder?.pageCount ?: state.totalPages
                 ReaderPageIndicator(
-                    currentPage = state.currentPage,
-                    totalPages = state.totalPages,
+                    currentPage = displayCurrentPage,
+                    totalPages = displayTotalPages,
+                    items = statusItems,
                     modifier = Modifier
                         .align(indicatorAlignment)
                         // Komiho: 靠边时的退让量。圆角屏（R 角）上贴边会被弧线切掉一角，
@@ -532,6 +543,11 @@ class ReaderActivity : BaseActivity() {
                     onDismissRequest = onDismissRequest,
                     screenModel = settingsScreenModel,
                     chapters = chapters,
+                    archiveFolders = state.currentChapter?.archiveFolders.orEmpty(),
+                    onClickArchiveFolder = { folder ->
+                        moveToPageIndex(folder.pageIndex)
+                        onDismissRequest()
+                    },
                     onClickChapter = {
                         viewModel.loadNewChapterFromDialog(it)
                         onDismissRequest()
@@ -546,7 +562,7 @@ class ReaderActivity : BaseActivity() {
                             }
                         }
                     },
-                    state.dateRelativeTime,
+                    dateRelativeTime = state.dateRelativeTime,
                 )
             }
             // SY --> Komiho: 阅读器内按页书签列表
@@ -768,6 +784,14 @@ class ReaderActivity : BaseActivity() {
         val verticalNavigatorOnLeft by readerPreferences.verticalNavigatorOnLeft.collectAsState()
         val verticalNavigatorHeight by readerPreferences.verticalNavigatorHeight.collectAsState()
 
+        val currentFolder = currentArchiveFolder(state)
+        val appBarsCurrentPage = if (currentFolder != null) {
+            (state.currentPage - currentFolder.pageIndex).coerceIn(1, currentFolder.pageCount)
+        } else {
+            state.currentPage
+        }
+        val appBarsTotalPages = currentFolder?.pageCount ?: state.totalPages
+
         ReaderAppBars(
             visible = state.menuVisible,
 
@@ -799,14 +823,22 @@ class ReaderActivity : BaseActivity() {
             },
             verticalNavigatorHeight = verticalNavigatorHeight / 100f,
             onNextChapter = ::loadNextChapter,
-            enabledNext = state.viewerChapters?.nextChapter != null,
+            enabledNext = state.viewerChapters?.nextChapter != null ||
+                adjacentArchiveFolder(state, forward = true) != null,
             onPreviousChapter = ::loadPreviousChapter,
-            enabledPrevious = state.viewerChapters?.prevChapter != null,
-            currentPage = state.currentPage,
-            totalPages = state.totalPages,
-            onPageIndexChange = {
+            enabledPrevious = state.viewerChapters?.prevChapter != null ||
+                adjacentArchiveFolder(state, forward = false) != null,
+            currentPage = appBarsCurrentPage,
+            totalPages = appBarsTotalPages,
+            onPageIndexChange = { localIndex ->
                 isScrollingThroughPages = true
-                moveToPageIndex(it)
+                val currentFolder = currentArchiveFolder(state)
+                val globalIndex = if (currentFolder != null) {
+                    currentFolder.pageIndex + localIndex.coerceIn(0, currentFolder.pageCount - 1)
+                } else {
+                    localIndex
+                }
+                moveToPageIndex(globalIndex)
             },
             onPageIndexChangeFinished = {
                 isScrollingThroughPages = false
@@ -1228,6 +1260,41 @@ class ReaderActivity : BaseActivity() {
     }
 
     /**
+     * Komiho: 当前页所属的归档图片文件夹；只有多文件夹归档才返回，用于把进度/上一个下一个限定在文件夹内。
+     */
+    private fun archiveFolderOf(chapter: ReaderChapter?, pageIndex: Int): ArchiveFolder? {
+        if (pageIndex < 0) return null
+        val folders = chapter?.archiveFolders ?: return null
+        if (folders.size <= 1) return null
+        return folders.firstOrNull { pageIndex >= it.pageIndex && pageIndex < it.pageIndex + it.pageCount }
+    }
+
+    private fun currentArchiveFolder(state: ReaderViewModel.State): ArchiveFolder? =
+        archiveFolderOf(state.currentChapter, state.currentPage - 1)
+
+    private fun adjacentArchiveFolder(state: ReaderViewModel.State, forward: Boolean): ArchiveFolder? {
+        val folders = state.currentChapter?.archiveFolders ?: return null
+        if (folders.size <= 1) return null
+        val pageIndex = state.currentPage - 1
+        if (pageIndex < 0) return null
+        val currentIndex = folders.indexOfFirst { pageIndex in it.pageIndex until it.pageIndex + it.pageCount }
+            .takeIf { it >= 0 }
+            ?: folders.indexOfLast { it.pageIndex <= pageIndex }
+        val targetIndex = when {
+            currentIndex >= 0 -> currentIndex + if (forward) 1 else -1
+            forward -> 0
+            else -> -1
+        }
+        return folders.getOrNull(targetIndex)
+    }
+
+    private fun moveToAdjacentArchiveFolder(forward: Boolean): Boolean {
+        val target = adjacentArchiveFolder(viewModel.state.value, forward) ?: return false
+        moveToPageIndex(target.pageIndex)
+        return true
+    }
+
+    /**
      * Moves the viewer to the given page [index]. It does nothing if the viewer is null or the
      * page is not found.
      */
@@ -1243,6 +1310,8 @@ class ReaderActivity : BaseActivity() {
      * should be automatically shown.
      */
     private fun loadNextChapter() {
+        // Komiho: 归档多文件夹：先跳下一个文件夹，最后一个文件夹才继续走下一章节/文件。
+        if (moveToAdjacentArchiveFolder(forward = true)) return
         lifecycleScope.launch {
             viewModel.loadNextChapter()
             moveToPageIndex(0)
@@ -1254,6 +1323,7 @@ class ReaderActivity : BaseActivity() {
      * should be automatically shown.
      */
     private fun loadPreviousChapter() {
+        if (moveToAdjacentArchiveFolder(forward = false)) return
         lifecycleScope.launch {
             viewModel.loadPreviousChapter()
             moveToPageIndex(0)
@@ -1267,17 +1337,20 @@ class ReaderActivity : BaseActivity() {
     @SuppressLint("SetTextI18n")
     fun onPageSelected(page: ReaderPage, hasExtraPage: Boolean = false) {
         // SY -->
+        // Komiho: 多文件夹归档：章节/进度/页码按当前文件夹计数，底层仍保存全局页索引。
+        val folderOffset = archiveFolderOf(page.chapter, page.index)?.pageIndex ?: 0
+        val pageNumber = page.number - folderOffset
         val currentPageText = if (hasExtraPage) {
             val invertDoublePage = (viewModel.state.value.viewer as? PagerViewer)?.config?.invertDoublePages ?: false
             if ((resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) xor
                 invertDoublePage
             ) {
-                "${page.number}-${page.number + 1}"
+                "$pageNumber-${pageNumber + 1}"
             } else {
-                "${page.number + 1}-${page.number}"
+                "${pageNumber + 1}-$pageNumber"
             }
         } else {
-            "${page.number}"
+            "$pageNumber"
         }
         viewModel.onPageSelected(page, currentPageText, hasExtraPage)
         // SY <--

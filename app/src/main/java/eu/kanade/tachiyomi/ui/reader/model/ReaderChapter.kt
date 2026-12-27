@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.reader.model
 
 import eu.kanade.domain.chapter.model.toDbChapter
 import eu.kanade.tachiyomi.data.database.models.Chapter
+import eu.kanade.tachiyomi.ui.reader.loader.ArchiveFolder
 import eu.kanade.tachiyomi.ui.reader.loader.PageLoader
 import kotlinx.coroutines.flow.MutableStateFlow
 import tachiyomi.core.common.util.system.logcat
@@ -19,6 +20,9 @@ data class ReaderChapter(val chapter: Chapter) {
         get() = (state as? State.Loaded)?.pages
 
     var pageLoader: PageLoader? = null
+
+    /** Komiho: 当前归档章节内的图片文件夹列表；多文件夹时阅读器弹窗显示「文件夹 | 章节」页签。 */
+    var archiveFolders: List<ArchiveFolder> = emptyList()
 
     var requestedPage: Int = 0
 
@@ -38,6 +42,7 @@ data class ReaderChapter(val chapter: Chapter) {
             }
             pageLoader?.recycle()
             pageLoader = null
+            archiveFolders = emptyList()
             state = State.Wait
         }
     }

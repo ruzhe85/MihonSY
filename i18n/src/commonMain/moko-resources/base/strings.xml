@@ -1156,4 +1156,10 @@
     <string name="ai_npu_compile_done">NPU model compiled — saved for later use</string>
     <string name="ai_npu_compile_failed">Compiling the model failed — GPU enhancement will be used instead</string>
     <string name="download_cbz_create_error">Could not create the chapter CBZ file</string>
+    <string name="pref_status_bar">Show status bar</string>
+    <string name="pref_status_item_page">Page</string>
+    <string name="pref_status_item_battery">Battery</string>
+    <string name="pref_status_item_clock">Time</string>
+    <string name="pref_status_position">Position</string>
+    <string name="folders">Folders</string>
 </resources>

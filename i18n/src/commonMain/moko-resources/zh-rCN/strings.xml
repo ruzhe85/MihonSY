@@ -1025,4 +1025,10 @@
     <string name="ai_npu_compile_done">NPU模型编译完成，已保存可使用</string>
     <string name="ai_npu_compile_failed">模型编译失败，将回落到 GPU 增强</string>
     <string name="download_cbz_create_error">无法创建章节 CBZ 文件</string>
+    <string name="pref_status_bar">显示状态栏</string>
+    <string name="pref_status_item_page">页码</string>
+    <string name="pref_status_item_battery">电量</string>
+    <string name="pref_status_item_clock">时间</string>
+    <string name="pref_status_position">位置</string>
+    <string name="folders">文件夹</string>
 </resources>

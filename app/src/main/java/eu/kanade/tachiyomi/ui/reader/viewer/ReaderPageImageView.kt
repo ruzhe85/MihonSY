@@ -744,9 +744,15 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
 private const val MAX_ZOOM_SCALE = 5F
 
-/** Komiho: 「跨页扫描」的宽高比区间 —— 只有落在这个区间才做自动放大（见 isSpreadAspectRatio）。 */
-private const val SPREAD_MIN_RATIO = 1.3F
-private const val SPREAD_MAX_RATIO = 1.8F
+/**
+ * Komiho: 「跨页扫描」的宽高比区间（1.4~1.55）—— 只有落在这个区间才做自动放大（见 isSpreadAspectRatio）。
+ *
+ * 原来取 1.3~1.8 会把 1920×1080（1.78）、16:10（1.6）这类单页横图也圈进去，导致「适应屏幕」先完整显示、
+ * 随后又被放大成「适应高度」左右裁切（issue #18）。收紧后双页 3:4 并排（≈1.5）与 A4 双页（≈1.414）仍会放大，
+ * 4:3 / 16:10 / 16:9 单页横图不再触发；区间外的跨页扫描不自动放大，仍可双击手动放。
+ */
+private const val SPREAD_MIN_RATIO = 1.4F
+private const val SPREAD_MAX_RATIO = 1.55F
 
 /**
  * MihonSY: true when the stream begins with a known image magic number

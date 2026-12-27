@@ -59,16 +59,18 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
         }
     }
 
+    // Komiho: 总开关「显示状态栏」；开启后选显示项（页码/电量/时间）与位置。
     CheckboxItem(
-        label = stringResource(MR.strings.pref_show_page_number),
-        pref = screenModel.preferences.showPageNumber,
+        label = stringResource(MR.strings.pref_status_bar),
+        pref = screenModel.preferences.showReaderStatusBar,
     )
 
-    // Komiho: 页码位置（左下 / 居中 / 右下）—— 只在开启「显示页码」时出现，默认居中。
-    val showPageNumber by screenModel.preferences.showPageNumber.collectAsState()
-    if (showPageNumber) {
+    val showStatusBar by screenModel.preferences.showReaderStatusBar.collectAsState()
+    if (showStatusBar) {
+        ReaderStatusItemsChipRow(preferences = screenModel.preferences)
+
         val pageNumberPosition by screenModel.preferences.pageNumberPosition.collectAsState()
-        SettingsChipRow(MR.strings.pref_page_number_position) {
+        SettingsChipRow(MR.strings.pref_status_position) {
             ReaderPreferences.PageNumberPosition.entries.forEach { position ->
                 FilterChip(
                     selected = pageNumberPosition == position,

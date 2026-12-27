@@ -59,6 +59,7 @@ class ChapterLoader(
                 if (pages.isEmpty()) {
                     throw Exception(context.stringResource(MR.strings.page_list_empty_error))
                 }
+                chapter.archiveFolders = loader.archiveFolders
 
                 // If the chapter is partially read, set the starting page to the last the user read
                 // otherwise use the requested page.
