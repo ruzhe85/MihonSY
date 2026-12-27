@@ -184,10 +184,16 @@ abstract class SearchScreenModel(
     private fun updateItems(items: Map<Source, SearchItemResult>) {
         mutableState.update {
             it.copy(
-                items = items
-                    .toSortedMap(sortComparator(items)),
+                items = items.sorted(),
             )
         }
+    }
+
+    // 与上游 mihon 一致：不能用 toSortedMap(sortComparator)，同名同语言的源会被当成同一 key 覆盖掉
+    private fun Map<Source, SearchItemResult>.sorted(): Map<Source, SearchItemResult> {
+        return toList()
+            .sortedWith(compareBy(sortComparator(this)) { it.first })
+            .toMap()
     }
 
     private fun updateItem(source: Source, result: SearchItemResult) {

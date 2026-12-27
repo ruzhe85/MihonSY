@@ -1155,4 +1155,5 @@
     <string name="ai_npu_compiling">Compiling the model for this device — please wait…</string>
     <string name="ai_npu_compile_done">NPU model compiled — saved for later use</string>
     <string name="ai_npu_compile_failed">Compiling the model failed — GPU enhancement will be used instead</string>
+    <string name="download_cbz_create_error">Could not create the chapter CBZ file</string>
 </resources>

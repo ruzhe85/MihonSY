@@ -1024,4 +1024,5 @@
     <string name="ai_npu_compiling">正在为你的芯片编译模型，请稍候…</string>
     <string name="ai_npu_compile_done">NPU模型编译完成，已保存可使用</string>
     <string name="ai_npu_compile_failed">模型编译失败，将回落到 GPU 增强</string>
+    <string name="download_cbz_create_error">无法创建章节 CBZ 文件</string>
 </resources>

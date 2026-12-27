@@ -45,6 +45,7 @@ import tachiyomi.i18n.sy.SYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 // TODO only apply database changes after sync
@@ -129,9 +130,9 @@ class FavoritesSyncHelper(val context: Context) {
         try {
             // Take wake + wifi locks
             ignore { wakeLock?.release() }
-            wakeLock = ignore { context.createPartialWakeLock("teh:ExhFavoritesSyncWakelock") }
+            wakeLock = ignore { context.createPartialWakeLock("teh:ExhFavoritesSyncWakelock").apply { acquire(WAKE_LOCK_TIMEOUT) } }
             ignore { wifiLock?.release() }
-            wifiLock = ignore { context.createWifiLock("teh:ExhFavoritesSyncWifi") }
+            wifiLock = ignore { context.createWifiLock("teh:ExhFavoritesSyncWifi").apply { acquire() } }
 
             // Do not update galleries while syncing favorites
             EHentaiUpdateWorker.cancelBackground(context)
@@ -252,9 +253,11 @@ class FavoritesSyncHelper(val context: Context) {
 
         for (i in 1..retryCount) {
             try {
-                val resp = withIOContext { exh.client.newCall(request).await() }
+                val successful = withIOContext {
+                    exh.client.newCall(request).await().use { it.isSuccessful }
+                }
 
-                if (resp.isSuccessful) {
+                if (successful) {
                     success = true
                     break
                 }
@@ -416,6 +419,8 @@ class FavoritesSyncHelper(val context: Context) {
 
     companion object {
         private val THROTTLE_WARN = 1.seconds
+
+        private val WAKE_LOCK_TIMEOUT = 7.days.inWholeMilliseconds
     }
 }
 

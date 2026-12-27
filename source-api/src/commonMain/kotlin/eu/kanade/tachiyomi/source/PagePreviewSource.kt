@@ -40,6 +40,9 @@ data class PagePreviewInfo(
     @Transient
     private val _progress: MutableStateFlow<Int> = MutableStateFlow(-1),
 ) : ProgressListener {
+    // 与上游 SY 445dfe8cab 一致：签名稳定的双参数构造器，作为外部扩展的兼容入口
+    constructor(index: Int, imageUrl: String) : this(index, imageUrl, imageUrl)
+
     @Transient
     val progress = _progress.asStateFlow()
 

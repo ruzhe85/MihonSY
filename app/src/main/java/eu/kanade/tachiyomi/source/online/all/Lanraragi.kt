@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.source.online.all
 import android.content.Context
 import android.net.Uri
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.POST
+import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
 import eu.kanade.tachiyomi.network.parseAs
@@ -21,6 +23,8 @@ import exh.source.DelegatedHttpSource
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -32,7 +36,9 @@ import tachiyomi.core.common.util.lang.runAsObservable
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class Lanraragi(delegate: HttpSource, val context: Context) :
     DelegatedHttpSource(delegate),
@@ -187,9 +193,10 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
     @Serializable
     data class TaskProgress(
         val state: String,
+        val notes: Map<String, JsonElement>? = null,
     )
 
-    suspend fun minionJobDone(jobId: Int): Boolean {
+    private suspend fun minionJobProgress(jobId: Int): TaskProgress {
         return client.newCall(
             GET(
                 getApiUriBuilder("/api/minion/$jobId").build().toString(),
@@ -197,31 +204,57 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
             ),
         ).awaitSuccess().let {
             with(jsonParser) {
-                it.parseAs<TaskProgress>().state == "finished"
+                it.parseAs<TaskProgress>()
             }
         }
     }
 
+    /**
+     * Server deduplicates concurrent calls, so this is safe per page. Null when no wait is needed.
+     */
+    private suspend fun queuePageThumbnails(page: PagePreviewInfo): Int? {
+        val archiveId = THUMBNAIL_ID_REGEX.find(page.imageUrl)?.groupValues?.get(1) ?: return null
+        val uri = getApiUriBuilder("/api/archives/$archiveId/files/thumbnails").build()
+        val response = client.newCall(POST(uri.toString(), headers = headers)).await()
+        return if (response.code == 202) {
+            with(jsonParser) {
+                response.parseAs<ThumbnailTask>()
+            }.job
+        } else {
+            response.close()
+            null
+        }
+    }
+
+    private suspend fun waitForPageThumbnail(jobId: Int, index: Int) {
+        var interval = 250.milliseconds
+        var elapsed = Duration.ZERO
+        while (elapsed < THUMBNAIL_TIMEOUT) {
+            delay(interval)
+            elapsed += interval
+            interval = (interval * 2).coerceAtMost(2.seconds)
+            val progress = minionJobProgress(jobId)
+            if (progress.state == "failed") {
+                throw IOException("Thumbnail generation failed")
+            }
+            val pageProcessed = progress.notes?.get(index.toString())
+                ?.let { it as? JsonPrimitive }?.content == "processed"
+            if (progress.state == "finished" || pageProcessed) {
+                return
+            }
+        }
+        throw IOException("Thumbnail not ready")
+    }
+
     override suspend fun fetchPreviewImage(page: PagePreviewInfo, cacheControl: CacheControl?): Response {
-        return requestPreviewImage(page, cacheControl).let {
+        // Pages past the cover 202 while the server generates the thumbnail; wait for the batch job instead.
+        if (page.index > 1) {
+            queuePageThumbnails(page)?.let { waitForPageThumbnail(it, page.index) }
+        }
+        return requestPreviewImage(page, cacheControl).also {
             if (it.code == 202) {
-                val task = with(jsonParser) {
-                    it.parseAs<ThumbnailTask>()
-                }
-                var tries = 0
-                do {
-                    if (tries > 1) {
-                        delay(200.milliseconds)
-                    }
-                    val jobDone = minionJobDone(task.job)
-                } while (!jobDone && tries++ < 3)
-                requestPreviewImage(page, cacheControl).apply {
-                    if (code == 202) {
-                        throw IOException("Thumbnail not ready")
-                    }
-                }
-            } else {
-                it
+                it.close()
+                throw IOException("Thumbnail not ready")
             }
         }
     }
@@ -233,5 +266,7 @@ class Lanraragi(delegate: HttpSource, val context: Context) :
 
         private val READER_ID_REGEX = Regex("""/reader\?id=(\w{40})""")
         private val THUMBNAIL_ID_REGEX = Regex("""/(\w{40})/thumbnail""")
+
+        private val THUMBNAIL_TIMEOUT = 30.seconds
     }
 }

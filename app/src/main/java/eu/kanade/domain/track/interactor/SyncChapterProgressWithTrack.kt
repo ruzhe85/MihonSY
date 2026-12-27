@@ -1,6 +1,7 @@
 package eu.kanade.domain.track.interactor
 
 import eu.kanade.domain.track.model.toDbTrack
+import eu.kanade.domain.track.model.toDomainTrack
 // SY -->
 import eu.kanade.tachiyomi.data.sync.ProgressClock
 // SY <--
@@ -68,15 +69,16 @@ class SyncChapterProgressWithTrack(
         // only take into account continuous reading
         val localLastRead = sortedChapters.takeWhile { it.read }.lastOrNull()?.chapterNumber ?: 0F
         val lastRead = max(remoteTrack.lastChapterRead, localLastRead.toDouble())
-        val updatedTrack = remoteTrack.copy(lastChapterRead = lastRead)
+        val updatedTrack = remoteTrack.copy(lastChapterRead = lastRead).toDbTrack()
 
         try {
-            tracker.update(updatedTrack.toDbTrack())
+            // Trackers apply changes such as the status to this track; some return a search result
+            tracker.update(updatedTrack)
             updateChapter.awaitAll(chapterUpdates)
             // SY -->
             ProgressClock.stampProgressByMangaId(mangaId, chaptersToMarkRead)
             // SY <--
-            insertTrack.await(updatedTrack)
+            insertTrack.await(updatedTrack.toDomainTrack(idRequired = false)!!)
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e)
         }

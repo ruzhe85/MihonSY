@@ -340,7 +340,11 @@ fun WebViewScreenContent(
                         WebView.setWebContentsDebuggingEnabled(true)
                     }
 
-                    headers["user-agent"]?.let {
+                    // Header names keep the source's case, e.g. "User-Agent"
+                    val userAgent = headers.entries
+                        .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+                        ?.value
+                    userAgent?.let {
                         webView.settings.userAgentString = it
                     }
                 },

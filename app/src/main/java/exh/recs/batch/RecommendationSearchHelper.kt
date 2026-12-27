@@ -39,6 +39,7 @@ import uy.kohesive.injekt.injectLazy
 import java.io.Serializable
 import java.util.Collections
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class RecommendationSearchHelper(val context: Context) {
@@ -86,9 +87,9 @@ class RecommendationSearchHelper(val context: Context) {
         try {
             // Take wake + wifi locks
             ignore { wakeLock?.release() }
-            wakeLock = ignore { context.createPartialWakeLock("tsy:RecommendationSearchWakelock") }
+            wakeLock = ignore { context.createPartialWakeLock("tsy:RecommendationSearchWakelock").apply { acquire(WAKE_LOCK_TIMEOUT) } }
             ignore { wifiLock?.release() }
-            wifiLock = ignore { context.createWifiLock("tsy:RecommendationSearchWifiLock") }
+            wifiLock = ignore { context.createWifiLock("tsy:RecommendationSearchWifiLock").apply { acquire() } }
 
             // Map of results grouped by recommendation source
             val resultsMap = Collections.synchronizedMap(mutableMapOf<String, SearchResults>())
@@ -216,6 +217,10 @@ class RecommendationSearchHelper(val context: Context) {
             // Fallback to smart search otherwise
             smartSearchEngine.smartSearch(libraryManga, manga.title) != null
         }
+    }
+
+    companion object {
+        private val WAKE_LOCK_TIMEOUT = 15.minutes.inWholeMilliseconds
     }
 }
 
