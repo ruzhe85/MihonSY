@@ -135,7 +135,13 @@ class WebtoonConfig(
         }
 
         readerPreferences.webtoonSidePadding
-            .register({ sidePadding = it }, { imagePropertyChangedListener?.invoke() })
+            .register(
+                {
+                    sidePadding = it
+                    eu.kanade.tachiyomi.diagnostic.DiagLog.d("WebtoonLayout", "config sidePadding=$it")
+                },
+                { imagePropertyChangedListener?.invoke() },
+            )
 
         readerPreferences.navigationModeWebtoon
             .register({ navigationMode = it }, { updateNavigation(it) })

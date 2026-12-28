@@ -429,121 +429,16 @@ object Waifu2x {
         }
     }
 
-    // ── LiteRT（MTK NPU）单飞 + 可见页优先调度器 ─────────────────────────────────────
-    // 原生 litert_backend 的 process() 全程持锁，Kotlin 侧收敛为单飞：可见页可打断非可见
-    // 预取（tile 边界退出），过期预取按 seq 丢弃，避免批次切换时黑屏卡顿。
-    private val liteRtGateLock = ReentrantLock()
-    private val liteRtGateCondition = liteRtGateLock.newCondition()
-    private var liteRtGateSeq = 0L
-    private var liteRtGateRunning = false
-    private var liteRtGateRunningVisible = false
-    private var liteRtVisibleWaiters = 0
+    /** 当前正在 LiteRT 推理里的页号（-1=空闲）；供 [currentInferencePage] 与 [abortProcessing] 使用。 */
     @Volatile
-    private var liteRtGateRunningPage: Int = -1
-    /** 被抢占打断的页号；供 [wasAborted] 判定。 */
+    private var liteRtRunningPage: Int = -1
+
+    /** 仅用于把 LiteRT 原生调用串行化（与 QNN 的 native g_lock 等价），不做任何丢弃/限流。 */
+    private val liteRtSlotLock = ReentrantLock()
+
+    /** 被抢占打断的页号；供 [wasAborted] 判定（QNN 用 native 的 g_last_aborted_id）。 */
     @Volatile
     private var liteRtAbortedPage: Int = Int.MIN_VALUE
-
-    /**
-     * 在 LiteRT 调度器里拿到唯一执行槽后执行 [block]。
-     * 非可见请求在拿到槽之前被更新的请求取代时返回 null（此时 [onAcquired]/[block] 均未执行）。
-     */
-    private fun <T> runLiteRtSlot(
-        visible: Boolean,
-        pageId: Int,
-        onAcquired: () -> Unit,
-        block: () -> T,
-    ): T? {
-        val lock = liteRtGateLock
-        val cond = liteRtGateCondition
-        val staleVisible = { visible && pageId >= 0 && visiblePageIndex >= 0 && pageId != visiblePageIndex }
-        lock.lock()
-        val mySeq = ++liteRtGateSeq
-        var visibleRegistered = false
-        try {
-            if (staleVisible()) {
-                DiagLog.d("Waifu2xSlot", "drop stale-visible page=$pageId visible=$visiblePageIndex")
-                return null
-            }
-            if (!visible) {
-                while ((liteRtGateRunning || liteRtVisibleWaiters > 0) && mySeq == liteRtGateSeq) {
-                    try {
-                        cond.await()
-                    } catch (e: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        return null
-                    }
-                }
-                if (mySeq != liteRtGateSeq) {
-                    DiagLog.d("Waifu2xSlot", "drop page=$pageId seq=$mySeq newer=${liteRtGateSeq}")
-                    return null
-                }
-            } else {
-                liteRtVisibleWaiters++
-                visibleRegistered = true
-                while (liteRtGateRunning && !liteRtGateRunningVisible) {
-                    val runningPage = liteRtGateRunningPage
-                    if (runningPage == pageId && pageId >= 0) {
-                        try {
-                            cond.await()
-                        } catch (e: InterruptedException) {
-                            Thread.currentThread().interrupt()
-                            return null
-                        }
-                        if (staleVisible()) return null
-                        continue
-                    }
-                    if (runningPage >= 0) liteRtAbortedPage = runningPage
-                    LiteRtNative.abort()
-                    try {
-                        cond.await()
-                    } catch (e: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        return null
-                    }
-                    if (staleVisible()) return null
-                }
-                while (liteRtGateRunning) {
-                    val runningPage = liteRtGateRunningPage
-                    if (visiblePageIndex >= 0 && visiblePageIndex == pageId &&
-                        runningPage >= 0 && runningPage != pageId
-                    ) {
-                        liteRtAbortedPage = runningPage
-                        LiteRtNative.abort()
-                    }
-                    try {
-                        cond.await()
-                    } catch (e: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        return null
-                    }
-                    if (staleVisible()) return null
-                }
-                if (staleVisible()) return null
-            }
-            liteRtGateRunning = true
-            liteRtGateRunningVisible = visible
-            liteRtGateRunningPage = pageId
-            if (visibleRegistered) {
-                liteRtVisibleWaiters--
-                visibleRegistered = false
-            }
-        } finally {
-            if (visibleRegistered) liteRtVisibleWaiters--
-            lock.unlock()
-        }
-        try {
-            onAcquired()
-            return block()
-        } finally {
-            lock.lock()
-            liteRtGateRunning = false
-            liteRtGateRunningVisible = false
-            liteRtGateRunningPage = -1
-            cond.signalAll()
-            lock.unlock()
-        }
-    }
 
     /**
      * Runs AI upscaling on [input]. **Blocking** — call it from a background thread.
@@ -598,47 +493,38 @@ object Waifu2x {
             // （App.kt 的 setupExhLogging），logcat() 的 DEBUG/INFO 会被整条吞掉；DiagLog
             // 同时写 android.util.Log 与进程内缓冲，所以 logcat 与「导出诊断日志」都能拿到。
             val litert = activeModel?.backend == UpscaleModelSpec.Backend.LITERT_NPU
-            // LiteRT：页号信息缺失（条漫/PDF）时按不可丢弃处理；URGENT 只用于 ncnn/QNN 三档闸门，
-            // 在 LiteRT 槽里不算用户可见页（可被真正的可见页抢占）。
-            val litertVisible = when {
-                id < 0 || visiblePageIndex < 0 -> true
-                priority == Priority.VISIBLE -> true
-                else -> false
-            }
             val waitStart = android.os.SystemClock.uptimeMillis()
-            var litertEntered = false
             var litertPureMs = -1L
-            val out: Bitmap? = if (litert) {
-                runLiteRtSlot(
-                    visible = litertVisible,
-                    pageId = id,
-                    onAcquired = {
+            val out: Bitmap? = prioritizeEnhancement(priority) {
+                if (litert) {
+                    liteRtSlotLock.lock()
+                    try {
                         waitMs = android.os.SystemClock.uptimeMillis() - waitStart
-                        litertEntered = true
-                    },
-                ) {
-                    LiteRtNative.clearAbort()
-                    DiagLog.d(
-                        TAG_ENGINE,
-                        "infer begin page=$id ${argb.width}x${argb.height} engine=litert visible=$litertVisible",
-                    )
-                    val timingOut = LongArray(2) { -1L }
-                    val procStart = android.os.SystemClock.uptimeMillis()
-                    val result = LiteRtNative.processBitmap(argb, timingOut)
-                    procMs = android.os.SystemClock.uptimeMillis() - procStart
-                    litertPureMs = timingOut[1]
-                    DiagLog.d(
-                        TAG_ENGINE,
-                        "infer end page=$id engine=litert ok=${result != null} " +
-                            "nativeTotal=${timingOut[0]}ms nativeInference=${timingOut[1]}ms",
-                    )
-                    result
-                }
-            } else {
-                prioritizeEnhancement(priority) {
+                        liteRtRunningPage = id
+                        LiteRtNative.clearAbort()
+                        DiagLog.d(
+                            TAG_ENGINE,
+                            "infer begin page=$id ${argb.width}x${argb.height} engine=litert " +
+                                "visible=${priority == Priority.VISIBLE}",
+                        )
+                        val timingOut = LongArray(2) { -1L }
+                        val procStart = android.os.SystemClock.uptimeMillis()
+                        val result = LiteRtNative.processBitmap(argb, timingOut)
+                        procMs = android.os.SystemClock.uptimeMillis() - procStart
+                        litertPureMs = timingOut[1]
+                        DiagLog.d(
+                            TAG_ENGINE,
+                            "infer end page=$id engine=litert ok=${result != null} " +
+                                "nativeTotal=${timingOut[0]}ms nativeInference=${timingOut[1]}ms",
+                        )
+                        result
+                    } finally {
+                        liteRtRunningPage = -1
+                        liteRtSlotLock.unlock()
+                    }
+                } else {
                     nativeClearAbortProcessing()
                     waitMs = android.os.SystemClock.uptimeMillis() - waitStart
-
                     DiagLog.d(
                         TAG_ENGINE,
                         "infer begin page=$id ${argb.width}x${argb.height} engine=${activeModel?.backend}",
@@ -650,46 +536,47 @@ object Waifu2x {
                 }
             }
 
-            if (litert && !litertEntered) {
-                // 过期预取在进 native 前已被更新请求取代：不跑推理，也不覆盖上一页的角标/计时。
-                DiagLog.d("Waifu2xSlot", "cancelled page=$id from=${tag.ifEmpty { "?" }} before native")
-            } else {
-                if (out != null && out !== argb) {
-                    val kind = when (activeModel?.backend) {
-                        UpscaleModelSpec.Backend.QNN_HTP -> EngineKind.QNN_HTP
-                        UpscaleModelSpec.Backend.NCNN_VULKAN -> EngineKind.NCNN_VULKAN
-                        UpscaleModelSpec.Backend.LITERT_NPU -> EngineKind.LITERT_NPU
-                        null -> null
-                    }
-                    if (kind != null) {
-                        lastEngine = kind
-                        if (id >= 0) {
-                            engineByPage[id] = kind
-                        }
+            // Komiho：记录**真正跑完的那台引擎**，供阅读器角标显示 CPU/GPU/NPU OK。
+            // 必须在推理成功之后才登记：只有 nativeProcess 返回了结果，才能说这条路径成立。
+            // activeModel 是引擎侧的事实（QNN 加载失败时 ensureEngine 已把它换成 Default），
+            // 所以这里读它而不是读 requestedModel —— 否则又会把「回落 Vulkan」报成 NPU。
+            // 2026-09-19：同时按 `id`（页号）登记 —— 角标是每页画的，而 lastEngine 是全局槽，
+            // 并发页（预取 + 当前页）会互相覆盖，见 [engineByPage] 的说明。
+            if (out != null && out !== argb) {
+                val kind = when (activeModel?.backend) {
+                    UpscaleModelSpec.Backend.QNN_HTP -> EngineKind.QNN_HTP
+                    UpscaleModelSpec.Backend.NCNN_VULKAN -> EngineKind.NCNN_VULKAN
+                    UpscaleModelSpec.Backend.LITERT_NPU -> EngineKind.LITERT_NPU
+                    null -> null
+                }
+                if (kind != null) {
+                    lastEngine = kind
+                    if (id >= 0) {
+                        engineByPage[id] = kind
                     }
                 }
-
-                val pureMs = if (litert) {
-                    litertPureMs
-                } else {
-                    try {
-                        nativeGetLastInferenceMs()
-                    } catch (e: Throwable) {
-                        -1L
-                    }
-                }
-
-                timing?.waitMs = waitMs
-                timing?.procMs = procMs
-                timing?.nativeInferenceMs = pureMs
-
-                DiagLog.d(
-                    "Waifu2xTiming",
-                    "wait=${waitMs}ms inference=${procMs}ms total=${waitMs + procMs}ms " +
-                        "src=${argb.width}x${argb.height} from=${tag.ifEmpty { "?" }} " +
-                        "pure=${pureMs}ms queue2=${if (pureMs > 0) procMs - pureMs else -1}ms",
-                )
             }
+
+            val pureMs = if (litert) {
+                litertPureMs
+            } else {
+                try {
+                    nativeGetLastInferenceMs()
+                } catch (e: Throwable) {
+                    -1L
+                }
+            }
+
+            timing?.waitMs = waitMs
+            timing?.procMs = procMs
+            timing?.nativeInferenceMs = pureMs
+
+            DiagLog.d(
+                "Waifu2xTiming",
+                "wait=${waitMs}ms inference=${procMs}ms total=${waitMs + procMs}ms " +
+                    "src=${argb.width}x${argb.height} from=${tag.ifEmpty { "?" }} " +
+                    "pure=${pureMs}ms queue2=${if (pureMs > 0) procMs - pureMs else -1}ms",
+            )
 
             out?.takeUnless { it === argb }
         } catch (e: Exception) {
@@ -740,7 +627,7 @@ object Waifu2x {
      */
     fun currentInferencePage(): Int = try {
         if (activeModel?.backend == UpscaleModelSpec.Backend.LITERT_NPU) {
-            liteRtGateRunningPage
+            liteRtRunningPage
         } else if (libraryLoaded) {
             (nativeGetProgress() ushr 32).toInt()
         } else {

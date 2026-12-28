@@ -574,11 +574,22 @@ open class ReaderPageImageView @JvmOverloads constructor(
                             if (this@ReaderPageImageView.isWebtoon) {
                                 val bmp = image.bitmap
                                 if (bmp.width > 0) {
+                                    val lpBefore = this@ReaderPageImageView.layoutParams
+                                    val mBefore = lpBefore as? android.view.ViewGroup.MarginLayoutParams
                                     val viewWidth = this@ReaderPageImageView.width.takeIf { it > 0 }
                                         ?: this@ReaderPageImageView.context.resources.displayMetrics.widthPixels
                                     val computedHeight = (bmp.height * viewWidth / bmp.width.toFloat()).toInt()
                                     this@ReaderPageImageView.layoutParams?.height = computedHeight
                                     this@ReaderPageImageView.requestLayout()
+                                    eu.kanade.tachiyomi.diagnostic.DiagLog.d(
+                                        "WebtoonLayout",
+                                        "imgSet page=$pageIndex bmp=${bmp.width}x${bmp.height} " +
+                                            "viewW=${this@ReaderPageImageView.width} viewH=${this@ReaderPageImageView.height} " +
+                                            "useW=$viewWidth computedH=$computedHeight " +
+                                            "lp=${lpBefore?.javaClass?.simpleName} lpW=${lpBefore?.width} " +
+                                            "lpH=${lpBefore?.height}->${this@ReaderPageImageView.layoutParams?.height} " +
+                                            "ms=${mBefore?.marginStart} me=${mBefore?.marginEnd}",
+                                    )
                                 }
                             }
                             // Komiho: 尺寸门 / HARDWARE / 输入已回收这些「什么都没做」的情况由增强器

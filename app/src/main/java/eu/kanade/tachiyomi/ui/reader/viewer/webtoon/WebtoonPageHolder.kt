@@ -120,6 +120,16 @@ class WebtoonPageHolder(
 
         frame.onImageLoaded = {
             onImageDecoded()
+            run {
+                val lp = frame.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+                eu.kanade.tachiyomi.diagnostic.DiagLog.d(
+                    "WebtoonLayout",
+                    "imageLoaded page=${page?.index ?: -1} side=${viewer.config.sidePadding} " +
+                        "frameW=${frame.width} frameH=${frame.height} " +
+                        "lp=${frame.layoutParams?.javaClass?.simpleName} lpW=${lp?.width} lpH=${lp?.height} " +
+                        "ms=${lp?.marginStart} me=${lp?.marginEnd}",
+                )
+            }
             // Komiho: 图片（含 AI 增强）真正落地 —— 通知 viewer 记账（跨章预载窗口/看门狗）。
             renderingPage?.let { viewer.onPageRendered(it) }
             // MihonSY: with "original resolution" the image is drawn at 1:1 pixels, but the
@@ -155,15 +165,23 @@ class WebtoonPageHolder(
     }
 
     private fun refreshLayoutParams() {
+        val margin = (Resources.getSystem().displayMetrics.widthPixels * (viewer.config.sidePadding / 100f)).toInt()
         frame.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             if (!viewer.isContinuous) {
                 bottomMargin = 15.dpToPx
             }
 
-            val margin = Resources.getSystem().displayMetrics.widthPixels * (viewer.config.sidePadding / 100f)
-            marginEnd = margin.toInt()
-            marginStart = margin.toInt()
+            marginEnd = margin
+            marginStart = margin
         }
+        val lp = frame.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+        eu.kanade.tachiyomi.diagnostic.DiagLog.d(
+            "WebtoonLayout",
+            "refreshLayout page=${page?.index ?: -1} side=${viewer.config.sidePadding} margin=$margin " +
+                "frameW=${frame.width} frameH=${frame.height} " +
+                "lp=${frame.layoutParams?.javaClass?.simpleName} lpW=${lp?.width} lpH=${lp?.height} " +
+                "ms=${lp?.marginStart} me=${lp?.marginEnd}",
+        )
     }
 
     /**
