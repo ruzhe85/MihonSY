@@ -1397,7 +1397,7 @@ object Waifu2x {
         UpscaleModelSpec.Backend.NCNN_VULKAN -> true
         // CDSP first: no compute DSP means no model could ever run on this device.
         UpscaleModelSpec.Backend.QNN_HTP -> isCdspAvailable && isQnnRuntimeAvailable
-        // MTK 走 LiteRT+NeuroPilot：SoC 支持且不在黑名单（9600 Pro / 9500）+ litert-jni 随包可加载。
+        // MTK 走 LiteRT+NeuroPilot：SoC 支持且不在黑名单（9600 / 9600 Pro）+ litert-jni 随包可加载。
         UpscaleModelSpec.Backend.LITERT_NPU ->
             LiteRtNative.isSupportedSoc() && LiteRtNative.isLoaded
     }

@@ -183,21 +183,18 @@ std::string readSocModel() {
 }
 
 /**
- * MediaTek compile options are skipped on the new-architecture NPU generations
- * (MT6993 / Dimensity 9500 NPU 990, MT6995 / Dimensity 9600 Pro NPU 1090) and unknown SoCs.
+ * MediaTek compile options are skipped on the unsupported new-architecture SoC
+ * (MT6995 / Dimensity 9600 / 9600 Pro NPU 1090) and unknown SoCs.
  *
  * On MT6995 the vendor runtime aborted inside compilation right after these hints were applied,
  * and that generation is not supported by the bundled LiteRT 2.3.0 MediaTek plugin anyway.
- * MT6993 is officially supported (and exposed for testing), but we keep vendor defaults on it
- * until NPU 990 has been verified on-device; enabling TurboBoost/LowLatency hints can follow.
- * All older MTK SoCs (7/8 series, 9300/9400, including JIT-only models such as MT6881 that
- * are absent from the AOT SoC table) keep the validated TurboBoost + LowLatency|DeepFusion hosts.
+ * All other MTK SoCs — including the officially supported MT6993 (Dimensity 9500 / NPU 990) and
+ * the older 7/8 series / 9300 / 9400 (even JIT-only models such as MT6881 absent from the AOT
+ * SoC table) — keep the validated TurboBoost + LowLatency|DeepFusion hints.
  */
 bool allowMtkCompileOptions(const std::string &soc) {
     if (soc.empty()) return false;
-    // MT6990 is the typo used for Dimensity 9500 (MT6993) in Google's docs; keep both skipped.
-    return soc.rfind("MT6990", 0) != 0 && soc.rfind("MT6993", 0) != 0 &&
-        soc.rfind("MT6995", 0) != 0;
+    return soc.rfind("MT6995", 0) != 0;
 }
 
 void setError(const char *message, const std::string &detail = std::string()) {

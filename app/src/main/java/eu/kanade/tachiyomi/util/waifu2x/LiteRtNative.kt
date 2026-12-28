@@ -110,20 +110,20 @@ internal object LiteRtNative {
     }
 
     /**
-     * 当前 LiteRT/NeuroPilot（含随包 MediaTek 编译器插件）**暂不放开**的 MTK 新架构 SoC。
+     * 当前 LiteRT/NeuroPilot（含随包 MediaTek 编译器插件）**明确屏蔽**的 MTK SoC。
      *
-     *  - MT6995（天玑 9600 Pro，NPU 1090）：不在任何 LiteRT/NeuroPilot 官方支持列表或插件 SoC 表里；
-     *    实测编译时厂商 `libmvpu_runtime_31.so` 的编译线程直接 `std::out_of_range (map::at)` → SIGABRT，
-     *    应用无法捕获，必须在进入 native 之前拦住。
+     *  - MT6995（天玑 9600 / 9600 Pro，NPU 1090）：不在任何 LiteRT/NeuroPilot 官方支持列表或插件
+     *    SoC 表里；实测编译时厂商 `libmvpu_runtime_31.so` 的编译线程直接
+     *    `std::out_of_range (map::at)` → SIGABRT，应用无法捕获，必须在进入 native 之前拦住。
      *
-     *  - MT6993（天玑 9500，NPU 990；Google LiteRT 文档写成 MT6990 是笔误）：官方列表虽包含它，
-     *    但实测 LiteRT NPU 编译时直接 native 崩溃（SIGSEGV/SIGABRT 杀进程，绕过超时与失败记忆），
-     *    新架构官方适配尚有问题，与 9600 Pro 一起默认屏蔽，避免反复重选模型导致启动即崩循环。
+     * 其余 MTK SoC 一律放开（包括天玑 9500 / MT6993，Google LiteRT 文档写成 MT6990 是笔误）——
+     * 实测 OPPO 9500 可正常编译运行，荣耀 9500 会崩溃，不再按 SoC 或系统版本做额外限制；
+     * 能不能跑取决于厂商固件里的 NeuroPilot / NPU 驱动，失败时由编译超时/失败记忆与 Vulkan 回落兜底。
      *
      * （含 MT6881/MT6891 等不在官方 AOT SoC 表里、但 JIT 实际能正常编译运行的型号 ——
      * 所以这里用黑名单而不是白名单。）
      */
-    private val blockedMtkSocs = setOf("MT6995", "MT6993")
+    private val blockedMtkSocs = setOf("MT6995")
 
     private val mtkSocRegex = Regex("MT\\d{4}")
 
@@ -152,7 +152,7 @@ internal object LiteRtNative {
 
     fun socDescription(): String = socModel().ifEmpty { "unknown" }
 
-    /** 设备是否被明确列为新架构黑名单（9600 Pro MT6995 / 9500 MT6993），用于 UI 隐藏与日志说明。 */
+    /** 设备是否被明确列入黑名单（9600 / 9600 Pro MT6995），用于 UI 隐藏与日志说明。 */
     fun isBlockedNewArchSoc(): Boolean = isMtkDevice() && socModel() in blockedMtkSocs
 
     /**
