@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -427,24 +428,82 @@ private fun NpuDetail(
     // 选中 MTK（LiteRT）模型即刻在设备端预热编译（首次几秒到几十秒），编完提示结果。
     val scope = rememberCoroutineScope()
     var compilingModelId by remember { mutableStateOf<String?>(null) }
+    var pendingModel by remember { mutableStateOf<PluginUpscaleModel?>(null) }
+    var readyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     val compilingText = stringResource(MR.strings.ai_npu_compiling)
     val compileDoneText = stringResource(MR.strings.ai_npu_compile_done)
     val compileFailedText = stringResource(MR.strings.ai_npu_compile_failed)
 
+    fun refreshReadyIds(models: List<PluginUpscaleModel>) {
+        scope.launch {
+            readyIds = withContext(Dispatchers.IO) {
+                models.filter { it.backend == UpscaleModelSpec.Backend.LITERT_NPU }
+                    .filter { Waifu2x.isLiteRtModelReady(context, it) }
+                    .map { it.id }
+                    .toSet()
+            }
+        }
+    }
+
+    fun compileNext(first: PluginUpscaleModel) {
+        compilingModelId = first.id
+        scope.launch {
+            var current = first
+            while (true) {
+                val alreadyReady = withContext(Dispatchers.IO) {
+                    Waifu2x.isLiteRtModelReady(context, current)
+                }
+                if (alreadyReady) compilingModelId = null
+                val ready = withContext(Dispatchers.IO) { Waifu2x.warmUp(context, current) }
+                if (ready) {
+                    readyIds = readyIds + current.id
+                } else {
+                    readyIds = readyIds - current.id
+                }
+                val next = pendingModel
+                pendingModel = null
+                if (next != null && next.id != current.id) {
+                    current = next
+                    compilingModelId = current.id
+                    continue
+                }
+                compilingModelId = null
+                if (!alreadyReady && preferences.aiModelId.get() == current.id) {
+                    Toast.makeText(
+                        context,
+                        if (ready) compileDoneText else compileFailedText,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+                break
+            }
+        }
+    }
+
     fun selectNpuModel(model: PluginUpscaleModel) {
         setEnhancementModel(preferences, model)
         if (model.backend != UpscaleModelSpec.Backend.LITERT_NPU) return
-        if (compilingModelId != null) return
-        compilingModelId = model.id
-        scope.launch {
-            val ready = withContext(Dispatchers.IO) { Waifu2x.warmUp(context, model) }
-            compilingModelId = null
-            Toast.makeText(
-                context,
-                if (ready) compileDoneText else compileFailedText,
-                Toast.LENGTH_LONG,
-            ).show()
+        Waifu2x.setModel(model)
+        if (compilingModelId != null) {
+            // 前一个模型还在编译：记下最新选择，等当前编译结束后紧接着编它（无法安全中断 native 编译）。
+            pendingModel = model
+            return
         }
+        if (model.id in readyIds || Waifu2x.isLiteRtModelReady(context, model)) {
+            readyIds = readyIds + model.id
+            // 已编译过：静默切换引擎（从缓存加载很快），不再弹编译中提示/完成 Toast。
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { Waifu2x.warmUp(context, model) }
+                if (!ok) {
+                    readyIds = readyIds - model.id
+                    if (preferences.aiModelId.get() == model.id) {
+                        Toast.makeText(context, compileFailedText, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            return
+        }
+        compileNext(model)
     }
 
     // Refresh on first composition AND every time the screen comes back to the foreground, so
@@ -462,6 +521,9 @@ private fun NpuDetail(
     }
     LaunchedEffect(Unit) {
         npuModels = UpscaleModelRegistry.refresh(context)
+    }
+    LaunchedEffect(npuModels) {
+        refreshReadyIds(npuModels)
     }
 
     DetailBackRow(onBack)
@@ -505,6 +567,7 @@ private fun NpuDetail(
                 series = series,
                 members = members,
                 activeModel = activeModel,
+                readyIds = readyIds,
                 onSelect = { model -> selectNpuModel(model) },
             )
         }
@@ -573,6 +636,7 @@ private fun NpuSeriesChips(
     series: String?,
     members: List<PluginUpscaleModel>,
     activeModel: UpscaleModelSpec,
+    readyIds: Set<String>,
     onSelect: (PluginUpscaleModel) -> Unit,
 ) {
     EnhancementParamLabel(series ?: stringResource(MR.strings.enhancement_series_standalone))
@@ -589,6 +653,14 @@ private fun NpuSeriesChips(
                             model.displayLabel()
                         },
                     )
+                },
+                colors = if (model.id in readyIds) {
+                    // 已编译缓存好的模型用主色文字标识，不再加额外字符。
+                    FilterChipDefaults.filterChipColors(
+                        labelColor = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    FilterChipDefaults.filterChipColors()
                 },
             )
         }
