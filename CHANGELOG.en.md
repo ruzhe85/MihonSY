@@ -10,22 +10,22 @@
 
 ### New
 
-- **MediaTek LiteRT NPU enhancement**: MTK devices gain a LiteRT / NeuroPilot backend. Selecting a model pre-compiles it up front with visible compile status and caches the result for reuse; falls back to GPU when unavailable.
-- **Reader status bar**: the old "Show page number" option becomes a status bar with selectable page number / battery / time items, custom item order and position (bottom-left / center / bottom-right).
+- **MediaTek (MTK) image enhancement**: NPU upscaling is now available on MediaTek devices — thanks to GitHub @AngusHong for the testing feedback. [**Model pack**](https://github.com/ruzhe85/Komiho/releases/download/qnn-model/komiho-model-mediatek.apk) [**Supported devices**](https://github.com/ruzhe85/Komiho/releases#release-qnn-model)
 - **Archive folder jump**: CBZ / ZIP chapters with subfolders gain "Folders / Chapters" tabs in the chapter dialog so you can jump straight to a folder.
 
 ### Improvements
 
-- **QNN runtime upgraded to 2.52.0**: includes V85 HTP kernels, and unlocks Dimensity 9500 (MT6993) NPU with TurboBoost scheduling.
-- **LiteRT / QNN scheduling aligned**: LiteRT runs single-flight with visible-page priority and cancels stale prefetches, so fast paging no longer flashes black frames. Compiled models are highlighted, cached switches are silent, and rapid model switches are queued.
-- **In-app diagnostic logging**: DiagLog and process-exit diagnostics plus native log forwarding make NPU compilation and inference timings visible in exported logs.
+- **Qualcomm NPU enhancement**: adds support for Snapdragon 8EE6 / 8E6 [V85 model pack](https://github.com/ruzhe85/Komiho/releases/download/qnn-model/komiho-model-v85.apk)
+- **Reader status bar**: the old "Show page number" option becomes a status bar with selectable page number / battery / time items, custom item order and position (bottom-left / center / bottom-right).
 
 ### Fixes
 
-- **Webtoon side padding race**: side padding is initialized from preferences instead of starting at 0 and jumping after layout.
 - **Over-eager spread auto-zoom**: spread aspect range narrowed to 1.4–1.55 so 16:9 / 16:10 single-page landscapes are no longer zoomed and cropped.
-- **CPU resampling status badge**: timing is recorded for CPU resampling modes, so the badge no longer stays "skipped" and pages are not recomputed repeatedly.
 - **Upstream fixes**: syncs mihon / SY fixes for tracking, backups, downloads and extension installs, hardens page-preview compatibility, and adds a clear error when a chapter CBZ cannot be created.
+
+### SP
+
+- **Real-time upscaling manga reader for Windows**: [NeeView+](https://github.com/ruzhe85/NeeView-Plus/releases) is now available — no more eye strain on 4K screens.
 
 ## v1.4.0 (MihonSY)
 
