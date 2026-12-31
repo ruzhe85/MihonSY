@@ -6,7 +6,7 @@
 
 **基于 TachiyomiSY 的漫画阅读器，主打图像增强、条漫阅读增强与多设备同步**
 
-包名 `eu.kanade.mihonsy` ｜ 版本 1.2.1 (11) ｜ Android 8.0+
+包名 `eu.kanade.mihonsy` ｜ 版本 1.5.0 (14) ｜ Android 8.0+
 
 [中文](./README.md) | [English](./README.en.md)
 
@@ -30,7 +30,7 @@ MihonSY 是 [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY) 的一个分
 ### 1. 图像增强
 
 - **AI 超分（GPU）**：ncnn + Vulkan，内置 AnimeVideoMiniV18 / OmniMiniV2（默认）/ OmniTurboV15 三个模型，固定 2x。
-- **AI 超分（NPU）**：Qualcomm QNN / HTP 硬件加速。
+- **AI 超分（NPU）**：Qualcomm QNN / HTP、MediaTek LiteRT / NeuroPilot 硬件加速。
 - **Lanczos3 / Catmull-Rom**：经典插值，支持 **1.5x / 2x / 2.5x / 3x** 四档倍率（native 分离卷积实现）。
 - **降噪**：与增强解耦的独立开关（默认关），只平滑亮度、保持色相。
 - **增强状态角标**：独立开关（默认关），在图片左下角显示实际生效的引擎、耗时与输出分辨率，未增强时显示「跳过」。

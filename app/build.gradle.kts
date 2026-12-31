@@ -29,8 +29,8 @@ android {
     defaultConfig {
         applicationId = "eu.kanade.mihonsy"
 
-        versionCode = 13
-        versionName = "1.4.0"
+        versionCode = 14
+        versionName = "1.5.0"
 
         buildConfigField("String", "UPSTREAM_VERSION", """"0.20.1"""")
 

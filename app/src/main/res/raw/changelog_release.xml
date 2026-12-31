@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <changelog bulletedList="true">
+    <changelogversion versionName="1.5.0" changeDate="December 31,2026">
+        <changelogtext>[b]MihonSY 1.5.0 (14)[/b]</changelogtext>
+        <changelogtext>[b]新增[/b] 联发科 LiteRT NPU 超分：MTK 机型选中模型即预热编译并显示状态，结果缓存复用，不可用时回落 GPU</changelogtext>
+        <changelogtext>[b]新增[/b] 阅读器状态栏：可自选页码 / 电量 / 时间、显示顺序与位置（左下 / 居中 / 右下）</changelogtext>
+        <changelogtext>[b]新增[/b] 归档目录跳转：多目录 CBZ / ZIP 章节可在章节弹窗的「文件夹 / 章节」标签按目录跳页</changelogtext>
+        <changelogtext>[b]优化[/b] QNN 运行时升级至 2.52.0（含 V85 HTP 内核），放开天玑 9500 NPU 并启用 TurboBoost 调度</changelogtext>
+        <changelogtext>[b]优化[/b] LiteRT / QNN 调度对齐：可见页优先、取消过期预取，快速翻页不再黑屏卡顿；已编译模型主色标识，切换静默复用缓存</changelogtext>
+        <changelogtext>[b]优化[/b] 应用内诊断日志：DiagLog 与进程退出诊断、native 日志回传，导出日志可见 NPU 编译与推理耗时</changelogtext>
+        <changelogtext>[b]修复[/b] 条漫侧边留白初始化竞态，不再先按 0 布局后跳变</changelogtext>
+        <changelogtext>[b]修复[/b] 跨页自动放大区间收紧为 1.4~1.55，16:9 / 16:10 单页横图不再被误放大裁切</changelogtext>
+        <changelogtext>[b]修复[/b] CPU 重采样档计时登记，角标不再恒显「跳过」且不再反复补算</changelogtext>
+        <changelogtext>[b]修复[/b] 同步上游 mihon / SY 追踪、备份、下载与扩展安装修复，加固页预览兼容并补充 CBZ 创建失败提示</changelogtext>
+    </changelogversion>
     <changelogversion versionName="1.4.0" changeDate="November 22,2026">
         <changelogtext>[b]MihonSY 1.4.0 (13)[/b]</changelogtext>
         <changelogtext>[b]新增[/b] 图像亮度 / 对比度 / 伽马调节：阅读器滤镜新增亮度、对比度、伽马与自定义屏幕亮度调节</changelogtext>

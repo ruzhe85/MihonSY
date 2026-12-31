@@ -6,7 +6,7 @@
 
 **A manga reader based on [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY), focused on image enhancement, an enhanced webtoon experience and multi-device sync**
 
-Package `eu.kanade.mihonsy` ｜ Version 1.2.1 (11) ｜ Android 8.0+
+Package `eu.kanade.mihonsy` ｜ Version 1.5.0 (14) ｜ Android 8.0+
 
 [English](./README.en.md) | [中文](./README.md)
 
@@ -29,7 +29,7 @@ MihonSY is a fork of [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY). It
 ### 1. Image Enhancement
 
 - **AI upscaling (GPU)**: ncnn + Vulkan, with three built-in models — AnimeVideoMiniV18 / OmniMiniV2 (default) / OmniTurboV15 — at a fixed 2x.
-- **AI upscaling (NPU)**: Qualcomm QNN / HTP hardware acceleration.
+- **AI upscaling (NPU)**: Qualcomm QNN / HTP and MediaTek LiteRT / NeuroPilot hardware acceleration.
 - **Lanczos3 / Catmull-Rom**: classic interpolation with **1.5x / 2x / 2.5x / 3x** ratios (native separable convolution).
 - **Denoise**: an independent switch (off by default), decoupled from enhancement — it smooths luminance only and keeps hue.
 - **Enhancement badge**: an independent switch (off by default) showing the engine actually used, its timing and the output resolution in the bottom-left corner; skipped pages show "skipped".
